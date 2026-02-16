@@ -41,10 +41,10 @@ describe("SessionTracker", () => {
     ])
 
     expect(snapshot.model).toBe("claude-opus-4-6")
-    expect(snapshot.contextWindow).toBe(200_000)
+    expect(snapshot.contextWindow).toBe(1_000_000)
     expect(snapshot.systemPromptTotal).toBeGreaterThan(0)
     expect(snapshot.availableTokens).toBeGreaterThan(0)
-    expect(snapshot.availableTokens).toBeLessThan(200_000)
+    expect(snapshot.availableTokens).toBeLessThan(1_000_000)
   })
 
   it("increments message count on each processSystemPrompt call", () => {
