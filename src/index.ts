@@ -1,7 +1,6 @@
 import type { Plugin } from "@opencode-ai/plugin"
 import { tool } from "@opencode-ai/plugin"
 import { parseConfig, shouldLog } from "./config.js"
-import { getContextWindow } from "./models.js"
 import {
   formatBudgetTable,
   formatBudgetToolResponse,
@@ -20,10 +19,6 @@ import type { BudgetSnapshot, Logger, PluginConfig } from "./types.js"
  * by MCP servers, agents, skills, rules, custom tools, and conversation history.
  */
 const plugin: Plugin = async ({ client }) => {
-  // Parse configuration from pluginConfig
-  // The plugin config is not directly available via the context object,
-  // so we use a default config. Users can override via environment variables
-  // or the plugin will detect settings from the OpenCode context.
   const config = parseConfig()
   const defaultModel = config.model || "default"
 
@@ -52,7 +47,6 @@ const plugin: Plugin = async ({ client }) => {
   }
 
   const logger = createLogger()
-  logger.info("opencode-context-inspector initialized")
 
   return {
     /**
@@ -82,7 +76,10 @@ const plugin: Plugin = async ({ client }) => {
         // Use session ID and model from hook input when available
         const sessionId = input.sessionID || "current"
         const modelId = input.model?.id || defaultModel
-        const tracker = getTracker(sessionId, config, modelId)
+        // Prefer the context limit from the model metadata (model.limit.context)
+        // over our static lookup table — this is the real value from OpenCode
+        const modelContextWindow = input.model?.limit?.context
+        const tracker = getTracker(sessionId, config, modelId, modelContextWindow)
         const snapshot = tracker.processSystemPrompt(systemParts)
         lastSnapshot = snapshot
 
@@ -146,7 +143,6 @@ const plugin: Plugin = async ({ client }) => {
     event: async ({ event }) => {
       try {
         if (event.type === "session.idle") {
-          // Print a full session summary
           const sessionId = "current"
           const tracker = getTracker(sessionId, config, defaultModel)
           const stats = tracker.getStats()
@@ -158,7 +154,6 @@ const plugin: Plugin = async ({ client }) => {
         }
 
         if (event.type === "message.updated") {
-          // Track conversation token growth
           try {
             const messageData = event as Record<string, unknown>
             const content =
@@ -203,8 +198,13 @@ const plugin: Plugin = async ({ client }) => {
       context_budget: tool({
         description:
           "Report the current context window budget breakdown showing how much of the context is consumed by MCP servers, agents, skills, rules, tools, and conversation history. Use this when the user asks about context usage, token budget, or context window consumption.",
-        args: {},
-        async execute() {
+        args: {
+          format: tool.schema
+            .enum(["table", "summary"])
+            .optional()
+            .describe("Output format: 'table' for detailed breakdown, 'summary' for brief overview"),
+        },
+        async execute(_args, _context) {
           if (!lastSnapshot) {
             return "No context budget data available yet. The budget is analyzed on each message — try asking again after your next message."
           }
