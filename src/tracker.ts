@@ -21,10 +21,14 @@ export class SessionTracker {
   private model: string
   private contextWindow: number
 
-  constructor(config: PluginConfig, model: string) {
+  constructor(config: PluginConfig, model: string, modelContextWindow?: number) {
     this.config = config
     this.model = config.model || model || "default"
-    this.contextWindow = config.contextWindow || getContextWindow(this.model)
+    // Priority: config override > model metadata from OpenCode > static lookup table
+    this.contextWindow =
+      config.contextWindow ||
+      (modelContextWindow && modelContextWindow > 0 ? modelContextWindow : undefined) ||
+      getContextWindow(this.model)
     this.stats = {
       messageCount: 0,
       totalInputTokens: 0,
@@ -156,10 +160,11 @@ export function getTracker(
   sessionId: string,
   config: PluginConfig,
   model: string,
+  modelContextWindow?: number,
 ): SessionTracker {
   let tracker = trackers.get(sessionId)
   if (!tracker) {
-    tracker = new SessionTracker(config, model)
+    tracker = new SessionTracker(config, model, modelContextWindow)
     trackers.set(sessionId, tracker)
   }
   return tracker
